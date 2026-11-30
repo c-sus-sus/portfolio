@@ -744,13 +744,14 @@ function ReportBody({ id, onOpenDossier }) {
           <header><strong>{item.name}</strong><span>{item.period}</span></header>
           <em>{item.stack}</em>
           <ul>{item.points.map((point) => <li key={point}>{rich(point)}</li>)}</ul>
+          {item.link && <a className="entry-link" href={item.link} target="_blank" rel="noreferrer">View code ↗</a>}
         </article>
       ));
     case 'skills':
       return (
         <>
           <article className="entry">
-            <p>Languages, frameworks and techniques I have used in shipped work, not a checklist. Each item below appears in at least one project or contribution above.</p>
+            <p>Languages, frameworks and techniques I work with.</p>
           </article>
           {skills.map((group) => (
             <article key={group.group} className="entry">
@@ -795,7 +796,7 @@ function ReportBody({ id, onOpenDossier }) {
       return (
         <>
           <article className="entry">
-            <p>{rich(profile.about)}</p>
+            {profile.about.split('\n\n').map((paragraph) => <p key={paragraph}>{rich(paragraph)}</p>)}
           </article>
           <article className="entry">
             <header><strong>{education.school}</strong><span>{education.period}</span></header>
@@ -851,7 +852,7 @@ function Dossier({ onClose }) {
                 <div key={key}><dt className="mono">{key}</dt><dd>{value}</dd></div>
               ))}
             </dl>
-            <p className="dossier-summary">{rich(profile.about)}</p>
+            {profile.about.split('\n\n').map((paragraph) => <p key={paragraph} className="dossier-summary">{rich(paragraph)}</p>)}
           </section>
 
           <section className="dossier-section">
@@ -872,6 +873,7 @@ function Dossier({ onClose }) {
                 <header><strong>{item.name}</strong><span>{item.period}</span></header>
                 <em>{item.stack}</em>
                 <ul>{item.points.map((point) => <li key={point}>{rich(point)}</li>)}</ul>
+                {item.link && <a className="entry-link" href={item.link} target="_blank" rel="noreferrer">View code ↗</a>}
               </article>
             ))}
           </section>
