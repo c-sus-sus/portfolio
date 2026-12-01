@@ -1674,31 +1674,3 @@ mark {
 .entry-link { display: inline-block; margin-top: 10px; color: var(--accent); text-decoration: none; font-size: 13px; }
 .entry-link:hover { text-decoration: underline; }
 .dossier-summary + .dossier-summary { margin-top: 12px; }
-
-/* Skip intro: a quiet control to the left of the Go button, under the stops queue, and again
-   during the wormhole. */
-.skip-intro {
-  position: absolute;
-  right: calc(var(--gutter) + 156px + 32px);
-  bottom: calc(clamp(36px, 6vh, 64px) + 6px);
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(4, 8, 18, 0.55);
-  color: var(--ink-2);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: color 200ms var(--ease), border-color 200ms var(--ease);
-  animation: fade-in 1200ms var(--ease) both;
-  animation-delay: 1400ms;
-}
-.skip-intro:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); }
-.skip-intro:disabled { opacity: 0.6; cursor: default; }
-.warp-skip { position: fixed; right: auto; left: 50%; bottom: 40px; transform: translateX(-50%); animation-delay: 300ms; }
-@media (max-width: 760px) {
-  .skip-intro { right: calc(var(--gutter) + 112px + 24px); bottom: 30px; font-size: 10px; padding: 7px 12px; }
-  .warp-skip { right: auto; bottom: 32px; }
-}

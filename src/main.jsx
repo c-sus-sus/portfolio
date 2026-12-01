@@ -257,10 +257,6 @@ function App() {
   });
   const [returning, setReturning] = useState(false);
   const [graphicsDown, setGraphicsDown] = useState(null);
-  const [skipping, setSkipping] = useState(false);
-  const enteredRef = useRef(false);
-  const jumpTimer = useRef(0);
-  const autoSkipped = useRef(false);
   // How the visitor moves through the archive: null = still choosing, 'tour' = autopilot with
   // Next / Previous, 'solo' = free flight.
   const [travelMode, setTravelMode] = useState(null);
@@ -285,7 +281,6 @@ function App() {
       },
       onFlightState: (next) => setFlight(next),
       onReturnToOrbit: () => {
-        enteredRef.current = false;
         setFlight({ mode: 'flight', station: null, dockable: null, interacted: true });
         setPhase('orbit');
         setReturning(true);
@@ -412,8 +407,6 @@ function App() {
   }, [phase]);
 
   const completeWarp = useCallback(() => {
-    if (enteredRef.current) return;
-    enteredRef.current = true;
     setPhase('universe');
     sceneApi.current?.enterUniverse();
   }, []);
@@ -423,30 +416,11 @@ function App() {
     setDossierOpen(false);
     setPhase('launch');
     sceneApi.current?.launch();
-    jumpTimer.current = window.setTimeout(() => {
+    window.setTimeout(() => {
       setPhase('warp');
       sceneApi.current?.warp(completeWarp);
     }, 1500);
   };
-
-  // Skip the launch and wormhole and go straight to the star system.
-  const skipIntro = useCallback(() => {
-    if (skipping || enteredRef.current || !['orbit', 'launch', 'warp'].includes(phase)) return;
-    window.clearTimeout(jumpTimer.current);
-    setDossierOpen(false);
-    setSkipping(true);
-    sceneApi.current?.skipIntro(() => {
-      setSkipping(false);
-      completeWarp();
-    });
-  }, [phase, skipping, completeWarp]);
-
-  // A link ending in ?skip lands visitors in the star system directly.
-  useEffect(() => {
-    if (phase !== 'orbit' || autoSkipped.current) return;
-    autoSkipped.current = true;
-    if (new URLSearchParams(window.location.search).has('skip')) skipIntro();
-  }, [phase, skipIntro]);
 
   const activeStation = useMemo(() => stations.find((s) => s.id === flight.station) || null, [flight.station]);
   const registerPanel = useCallback((id) => (el) => { panelRefs.current[id] = el; }, []);
@@ -519,9 +493,6 @@ function App() {
             <span className="go-label">Go</span>
             <span className="go-sub mono">Start the flight</span>
           </button>
-          <button type="button" className="skip-intro mono" onClick={skipIntro} disabled={skipping}>
-            {skipping ? 'Loading…' : 'Skip intro ›'}
-          </button>
           <div className="go-stops mono" aria-label="Stops: About, Experience, Projects, Skills and awards, Contact">
             <span className="dim">Stops</span>
             <CycleText className="hero-stop" items={HERO_STOPS} />
@@ -539,9 +510,6 @@ function App() {
           <p className="mono accent">Jump sequence</p>
           <Scramble as="h2" text="Crossing to the archive" />
           <div className="warp-line"><i /></div>
-          <button type="button" className="skip-intro warp-skip mono" onClick={skipIntro} disabled={skipping}>
-            {skipping ? 'Loading…' : 'Skip ›'}
-          </button>
         </section>
       )}
 
