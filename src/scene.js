@@ -22,6 +22,31 @@ const ASSETS = {
 // Sun low on the left so the terminator crosses the visible face and the night side faces the copy.
 const SUN_DIRECTION = new THREE.Vector3(-6, 2.4, 2.6).normalize();
 
+const SANITIZE_SHADER = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      // Order matters. Drivers may optimise isnan() and NaN comparisons away, but max() against a
+      // constant returns the constant for a NaN operand, so flooring at zero first turns invalid
+      // pixels black; only then is brightness capped.
+      vec3 rgb = max(c.rgb, vec3(0.0));
+      rgb = min(rgb, vec3(32.0));
+      if (any(isnan(c.rgb)) || any(isinf(c.rgb))) rgb = vec3(0.0);
+      gl_FragColor = vec4(rgb, 1.0);
+    }
+  `,
+};
+
 const FILM_SHADER = {
   uniforms: {
     tDiffuse: { value: null },
@@ -124,6 +149,11 @@ export function createSpaceScene(canvas, callbacks = {}) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  // Guard: one invalid pixel (NaN or infinity from any shader or asset) is enough for the bloom
+  // blur to smear a black block across the screen. This pass turns such pixels black and caps
+  // runaway brightness before bloom ever sees them.
+  const sanitize = new ShaderPass(SANITIZE_SHADER);
+  composer.addPass(sanitize);
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.55, 0.82);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -131,11 +161,26 @@ export function createSpaceScene(canvas, callbacks = {}) {
   const film = new ShaderPass(FILM_SHADER);
   composer.addPass(film);
 
-  // Only hero-critical assets gate the loader. Route planets stream in behind it.
+  // The site opens in the star system, so the loader waits for the ship, the station models and
+  // the route's shaders. The Earth is only seen after a dive into the black hole; its textures
+  // load in the background and never hold the loader.
   const manager = new THREE.LoadingManager();
-  manager.onProgress = (_url, loaded, total) => callbacks.onProgress?.(loaded / total);
-  manager.onLoad = () => callbacks.onReady?.();
-  const textureLoader = new THREE.TextureLoader(manager);
+  let shipRatio = 0;
+  const reportProgress = () => callbacks.onProgress?.(shipRatio * 0.4 + flight.loadProgress() * 0.55);
+  manager.onProgress = (_url, loaded, total) => {
+    shipRatio = loaded / total;
+    reportProgress();
+  };
+  manager.onLoad = () => {
+    const poll = window.setInterval(reportProgress, 150);
+    const ready = () => {
+      window.clearInterval(poll);
+      callbacks.onProgress?.(1);
+      callbacks.onReady?.();
+    };
+    api.prewarmRoute().then(ready, ready);
+  };
+  const textureLoader = new THREE.TextureLoader();
   const gltfLoader = new GLTFLoader(manager);
 
   const starfield = createStarfield();
@@ -517,6 +562,7 @@ export function createSpaceScene(canvas, callbacks = {}) {
   };
   if (import.meta.env.DEV) {
     window.__scene = api;
+    window.__sanitize = sanitize;
     window.__ship = shipState;
     window.__flight = flight;
     window.__camera = camera;
@@ -694,10 +740,10 @@ const PLUME_FRAGMENT = /* glsl */ `
     float n = noise(vec2(vUv.x * 6.0, along * 5.0 - time * 6.0));
     float n2 = noise(vec2(vUv.x * 14.0 + 3.0, along * 9.0 - time * 11.0));
     float flicker = 0.7 + 0.3 * n + 0.15 * n2;
-    float body = pow(along, 1.7) * flicker;
-    float edge = pow(1.0 - abs(vUv.x * 2.0 - 1.0), 0.55);
+    float body = pow(max(along, 0.0), 1.7) * flicker;
+    float edge = pow(max(1.0 - abs(vUv.x * 2.0 - 1.0), 0.0), 0.55);
     float alpha = body * edge * (0.4 + 0.6 * thrust);
-    vec3 color = mix(tailColor, coreColor, pow(along, 2.2));
+    vec3 color = mix(tailColor, coreColor, pow(max(along, 0.0), 2.2));
     gl_FragColor = vec4(color * (0.85 + thrust * 0.55), clamp(alpha, 0.0, 1.0));
   }
 `;
@@ -847,8 +893,8 @@ function createWarpLines() {
       void main() {
         // Along the streak: bright head, long soft tail. Across: a soft core.
         float along = vUv.y;
-        float head = smoothstep(0.0, 0.08, along) * pow(1.0 - along, 1.6);
-        float across = pow(1.0 - abs(vUv.x * 2.0 - 1.0), 1.8);
+        float head = smoothstep(0.0, 0.08, along) * pow(max(1.0 - along, 0.0), 1.6);
+        float across = pow(max(1.0 - abs(vUv.x * 2.0 - 1.0), 0.0), 1.8);
         float a = head * across;
         gl_FragColor = vec4(mix(vec3(0.55, 0.8, 1.0), vec3(1.0), head * 0.6) * a, a);
       }
@@ -913,7 +959,7 @@ function createWarpTunnel() {
           float n1 = fbm(vec2(cos(a1) * 2.6, sin(a1) * 2.6 + along * 26.0 - scroll * 1.0));
           float n2 = fbm(vec2(cos(a2) * 3.2, sin(a2) * 3.2 + along * 60.0 - scroll * 2.3));
           float bands = smoothstep(0.42, 0.85, n1) * 1.1 + smoothstep(0.55, 0.9, n2) * 0.6;
-          float depth = pow(along, 2.2);
+          float depth = pow(max(along, 0.0), 2.2);
           float nearFade = smoothstep(0.0, 0.18, along);
           vec3 color = mix(colorA, colorB, n1) * bands + colorC * depth * 0.9;
           float energy = (0.35 + speed * 0.5);
@@ -984,7 +1030,7 @@ function createPlasmaSheath() {
         float fres = pow(1.0 - clamp(abs(dot(vNormal, vViewDir)), 0.0, 1.0), 1.8);
         float streaks = fbm(vec2(atan(vLocal.y, vLocal.x) * 3.0, vLocal.z * 4.0 + time * 7.0));
         float shell = fres * (0.55 + 0.45 * streaks) + nose * 0.35 * streaks;
-        vec3 color = mix(tailColor, noseColor, pow(nose, 1.6));
+        vec3 color = mix(tailColor, noseColor, pow(max(nose, 0.0), 1.6));
         float alpha = shell * intensity;
         gl_FragColor = vec4(color * (1.4 + nose * 1.2) * alpha, alpha);
       }

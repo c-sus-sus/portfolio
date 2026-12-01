@@ -156,7 +156,7 @@ function HelpTerminal({ onClose, onTravel, canTravel }) {
             <dt>quick travel</dt>
             <dd>the list on the right does the same as the buttons above, any time</dd>
             <dt>event horizon</dt>
-            <dd>fly into the black hole, far below, to return to Earth orbit</dd>
+            <dd>a black hole, far below the stations. Dive in to see where this journey began</dd>
           </dl>
           <p className="help-head">STATIONS</p>
           <dl>
@@ -257,6 +257,8 @@ function App() {
   });
   const [returning, setReturning] = useState(false);
   const [graphicsDown, setGraphicsDown] = useState(null);
+  // True when the star system was entered through the wormhole (it gets the white flash).
+  const [warped, setWarped] = useState(false);
   // How the visitor moves through the archive: null = still choosing, 'tour' = autopilot with
   // Next / Previous, 'solo' = free flight.
   const [travelMode, setTravelMode] = useState(null);
@@ -265,10 +267,19 @@ function App() {
   useEffect(() => {
     const startedAt = performance.now();
     // If an asset never arrives, do not leave the visitor on the loader forever.
-    const failsafe = window.setTimeout(() => {
+    // The site opens directly in the star system. The Earth screen and the wormhole are only
+    // reached by diving into the black hole.
+    let booted = false;
+    const boot = () => {
+      if (booted) return;
+      booted = true;
       setProgress(100);
-      setPhase((current) => (current === 'loading' ? 'orbit' : current));
-    }, 20000);
+      setWarped(false);
+      setPhase('universe');
+      sceneApi.current?.enterUniverse();
+    };
+    // If an asset never arrives, do not leave the visitor on the loader forever.
+    const failsafe = window.setTimeout(boot, 25000);
     let api;
     try {
       api = createSpaceScene(canvasRef.current, {
@@ -277,7 +288,7 @@ function App() {
       onReady: () => {
         setProgress(100);
         const wait = Math.max(0, MIN_LOADER_MS - (performance.now() - startedAt));
-        window.setTimeout(() => setPhase('orbit'), wait + 400);
+        window.setTimeout(boot, wait + 400);
       },
       onFlightState: (next) => setFlight(next),
       onReturnToOrbit: () => {
@@ -407,6 +418,7 @@ function App() {
   }, [phase]);
 
   const completeWarp = useCallback(() => {
+    setWarped(true);
     setPhase('universe');
     sceneApi.current?.enterUniverse();
   }, []);
@@ -428,7 +440,7 @@ function App() {
   const headlineWords = useMemo(() => profile.headline.split(' '), []);
 
   return (
-    <main className={`app phase-${phase} ${isTouch ? 'touch' : ''} mode-${travelMode || 'choose'} ${flight.mode === 'orbit' ? 'in-orbit' : ''} ${flight.mode === 'orbit' || flight.mode === 'docking' ? 'focus' : ''} ${dossierOpen ? 'dossier-open' : ''} ${returning ? 'returning' : ''}`}>
+    <main className={`app phase-${phase} ${isTouch ? 'touch' : ''} ${warped ? 'warped' : ''} mode-${travelMode || 'choose'} ${flight.mode === 'orbit' ? 'in-orbit' : ''} ${flight.mode === 'orbit' || flight.mode === 'docking' ? 'focus' : ''} ${dossierOpen ? 'dossier-open' : ''} ${returning ? 'returning' : ''}`}>
       <canvas ref={canvasRef} className="space-canvas" aria-hidden="true" />
 
       {phase === 'loading' && (
@@ -447,7 +459,10 @@ function App() {
 
       {phase !== 'loading' && (
         <header className="topbar" data-ui>
-          <a className="wordmark" href="#top" onClick={(e) => e.preventDefault()}>{profile.name}</a>
+          <a className="brand" href="#top" onClick={(e) => e.preventDefault()}>
+            <span className="wordmark">{profile.name}</span>
+            <span className="brand-role mono">{profile.role}</span>
+          </a>
           <nav className="topnav">
             <a href={profile.links.github} target="_blank" rel="noreferrer">GitHub</a>
             <a href={profile.links.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
@@ -515,7 +530,7 @@ function App() {
 
       {phase === 'universe' && travelMode === null && (
         <section className="choose" data-ui aria-label="How would you like to explore?">
-          <p className="mono accent">You have arrived</p>
+          <p className="mono accent">Portfolio · a short flight through my work</p>
           <Scramble as="h2" delay={1000} text="How would you like to explore?" />
           <div className="choose-options">
             <button type="button" className="choose-card primary" onClick={startTour} autoFocus>
@@ -525,7 +540,7 @@ function App() {
             </button>
             <button type="button" className="choose-card" onClick={startSolo}>
               <strong>Fly solo</strong>
-              <span>Pilot the ship yourself. Steer to any section and dock to read it. The black hole takes you back to Earth.</span>
+              <span>Pilot the ship yourself. Steer to any section and dock to read it.</span>
               <em className="mono">{isTouch ? 'Joystick and thrust' : 'Cursor, W, Shift, Space'}</em>
             </button>
           </div>
@@ -611,7 +626,7 @@ function App() {
             <span className="mono">00</span>
             <strong>Event horizon</strong>
             <span className="mono dist" data-dist />
-            <em className="mono">Fly in to return to orbit</em>
+            <em className="mono">Dive in to see where this journey began</em>
           </button>
 
           {travelMode === 'tour' && (
@@ -624,7 +639,7 @@ function App() {
               {tourIndex < stations.length - 1 ? (
                 <button type="button" className="mono next" disabled={tourBusy} onClick={() => tourGo(tourIndex + 1)}>Next ▶</button>
               ) : (
-                <button type="button" className="mono next" disabled={tourBusy} onClick={() => sceneApi.current?.returnToHero()}>Return to orbit</button>
+                <button type="button" className="mono next" disabled={tourBusy} onClick={() => tourGo(0)}>Restart tour</button>
               )}
               <button type="button" className="mono solo" onClick={startSolo}>Fly solo</button>
             </nav>
@@ -647,10 +662,6 @@ function App() {
                 <strong>{station.label}</strong>
               </button>
             ))}
-            <button type="button" className="quick-item return" onClick={() => sceneApi.current?.returnToHero()}>
-              <span className="mono">00</span>
-              <strong>Return to orbit</strong>
-            </button>
           </aside>
 
           {isTouch && (

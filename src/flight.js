@@ -733,7 +733,7 @@ export function createFlight({ scene, camera, renderer, ship, dom, onStateChange
     const holeLabel = dom.label?.('blackhole');
     if (holeLabel) {
       const dist = ship.group.position.distanceTo(HOLE.center) - HOLE.radius;
-      placeLabel(holeLabel, state.tmp.copy(HOLE.center).addScaledVector(WORLD_UP, HOLE.radius * 1.5), dist, state.mode !== 'orbit' && state.mode !== 'docking', (420 - dist) / 80);
+      placeLabel(holeLabel, state.tmp.copy(HOLE.center).addScaledVector(WORLD_UP, HOLE.radius * 1.5), dist, state.mode !== 'orbit' && state.mode !== 'docking', Math.min(0.7, (240 - dist) / 70));
     }
 
     bodies.forEach((body) => {
@@ -936,6 +936,7 @@ export function createFlight({ scene, camera, renderer, ship, dom, onStateChange
       });
     },
     isReady: () => state.prewarmed && bodies.every((b) => b.loaded),
+    loadProgress: () => bodies.filter((b) => b.loaded).length / bodies.length,
   };
 }
 
@@ -1052,7 +1053,7 @@ function createSun(station) {
           float fine = fbm3(p * 9.0 - vec3(time * 0.07, 0.0, time * 0.03));
           float gran = smoothstep(0.32, 0.78, cells) * 0.75 + fine * 0.55;
           vec3 col = mix(colorA, colorB, gran);
-          col = mix(col, colorC, pow(fine, 3.2) * 0.9);
+          col = mix(col, colorC, pow(max(fine, 0.0), 3.2) * 0.9);
           float limb = 1.0 - pow(1.0 - clamp(dot(vNormal, vViewDir), 0.0, 1.0), 2.2) * 0.55;
           gl_FragColor = vec4(col * limb * 1.35, 1.0);
         }
@@ -1139,7 +1140,9 @@ function bakeSky(renderer) {
           float n1 = fbm3(d * 2.4 + 3.1);
           float n2 = fbm3(d * 5.5 + n1 * 1.6 + 7.7);
           float n3 = fbm3(d * 12.0 - n2 * 0.9 + 1.3);
-          float band = exp(-pow((d.y + 0.18 * d.x) * 3.2, 2.0));
+          // Squared by hand: pow() of a negative base is undefined and can bake NaNs into the sky.
+          float bandX = (d.y + 0.18 * d.x) * 3.2;
+          float band = exp(-bandX * bandX);
           float cloud = smoothstep(0.42, 0.86, n2) * smoothstep(0.3, 0.8, n1);
           vec3 deep = vec3(0.05, 0.08, 0.24);
           vec3 violet = vec3(0.34, 0.12, 0.48);
@@ -1147,7 +1150,7 @@ function bakeSky(renderer) {
           vec3 teal = vec3(0.1, 0.42, 0.5);
           vec3 col = mix(deep, violet, n1);
           col = mix(col, teal, smoothstep(0.55, 0.9, n3) * 0.6);
-          col = mix(col, ember, pow(n3, 3.0) * 0.7 * band);
+          col = mix(col, ember, pow(max(n3, 0.0), 3.0) * 0.7 * band);
           vec3 sky = col * cloud * (0.42 + band * 0.5) + vec3(0.006, 0.008, 0.016);
           vec3 g1 = floor(d * 520.0);
           float s1 = hash3(g1);

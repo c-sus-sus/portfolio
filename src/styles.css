@@ -334,7 +334,7 @@ h1, h2, h3, p { margin: 0; }
 
 @keyframes warp-fill { from { transform: scaleX(0.04); } to { transform: scaleX(1); } }
 
-.phase-universe::before {
+.phase-universe.warped::before {
   content: "";
   position: fixed;
   inset: 0;
@@ -1674,3 +1674,22 @@ mark {
 .entry-link { display: inline-block; margin-top: 10px; color: var(--accent); text-decoration: none; font-size: 13px; }
 .entry-link:hover { text-decoration: underline; }
 .dossier-summary + .dossier-summary { margin-top: 12px; }
+
+/* Name and title, top-left on every screen. The arrival screen is the landing page, so the
+   top bar sits above its backdrop there. */
+.topbar { z-index: 7; }
+.brand { display: grid; gap: 3px; text-decoration: none; color: inherit; pointer-events: auto; }
+.brand-role { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+@media (max-width: 760px) { .brand-role { font-size: 9px; letter-spacing: 0.06em; } }
+
+/* The black hole is a quiet Easter egg: a dim label that only brightens up close. */
+.hole-label strong { font-size: 12px; }
+.hole-label em { max-height: 20px; opacity: 0.8; font-size: 9px; }
+
+/* Landing screen on phones: keep clear of the name and title in the top bar. */
+@media (max-width: 760px) {
+  .choose { padding-top: 72px; padding-bottom: 18px; gap: 10px; }
+  .choose h2 { font-size: clamp(24px, 7.4vw, 34px); }
+  .choose-options { margin-top: 6px; gap: 10px; }
+  .choose-card { padding: 16px; gap: 6px; }
+}
